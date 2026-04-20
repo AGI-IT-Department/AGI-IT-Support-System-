@@ -1,5 +1,5 @@
 import { ITicket } from "../types";
-import { cn, formatDate } from "@/src/lib/utils";
+import { cn, formatDate } from "../lib/utils";
 import { motion } from "motion/react";
 import { FileText, Image as ImageIcon, Briefcase, MapPin, Layers, User } from "lucide-react";
 

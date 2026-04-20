@@ -7,7 +7,7 @@ import {
   Edit3
 } from "lucide-react";
 import { ITicket, TicketStatus, IManagedUser, IRequisitionItem } from "../types";
-import { cn } from "@/src/lib/utils";
+import { cn } from "../lib/utils";
 import SignaturePad from "./SignaturePad";
 
 interface TicketReviewViewProps {

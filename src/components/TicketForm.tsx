@@ -6,7 +6,7 @@ import {
   Search, Trash2, FileCheck, UploadCloud, ChevronDown, Check,
   Settings as SettingsIcon
 } from "lucide-react";
-import { cn } from "@/src/lib/utils";
+import { cn } from "../lib/utils";
 import { IManagedUser, RequestType, ITicket, IRequisitionItem, IProjectManager } from "../types";
 import { PROJECTS, CATEGORIZED_ITEMS, PROJECT_MANAGERS } from "../constants";
 
