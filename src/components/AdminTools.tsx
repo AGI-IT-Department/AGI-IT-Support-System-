@@ -10,6 +10,7 @@ export default function AdminTools() {
   const [search, setSearch] = useState("");
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<IManagedUser | null>(null);
+  const [error, setError] = useState<string | null>(null);
   
   // Form State
   const [formData, setFormData] = useState({
@@ -27,17 +28,22 @@ export default function AdminTools() {
 
   const fetchUsers = async () => {
     if (!sheetsUrl) return;
+    setError(null);
     try {
       const resp = await fetch(`${sheetsUrl}?action=getUsers`);
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
       const data = await resp.json();
       if (data.status === "success") {
         setUsers(data.users);
+        setError(null);
       }
-    } catch (err) {
-      console.error("Failed to fetch users", err);
-      // In developer mode, we'll keep silent or show a small toast, 
-      // but for admin tools, we should ideally have a state for the error
+    } catch (err: any) {
+      console.error("Fetch failed", err);
+      const isCors = err instanceof TypeError || (err.message && err.message.includes("fetch")) || (err.message && err.message.includes("CORS"));
+      setError(isCors 
+        ? "Access Blocked (CORS): Your browser blocked the connection to Google Sheets. Verify the script is deployed to 'Anyone'."
+        : `Sync Error: ${err.message || "Network Error"}`
+      );
     }
   };
 
@@ -182,7 +188,18 @@ export default function AdminTools() {
 
         <div className="divide-y divide-border">
           <AnimatePresence>
-            {filtered.map((user) => (
+            {error ? (
+              <div className="py-20 text-center px-4">
+                <Shield className="w-12 h-12 text-rose-100 mx-auto mb-3" />
+                <p className="text-rose-600 text-sm font-bold tracking-tight uppercase">{error}</p>
+                <button 
+                  onClick={fetchUsers}
+                  className="mt-4 px-6 py-2 bg-slate-100 text-[10px] font-bold uppercase tracking-widest text-text-sec hover:bg-slate-200 rounded-lg transition-all"
+                >
+                  Retry Connection
+                </button>
+              </div>
+            ) : filtered.map((user) => (
               <motion.div 
                 key={user.id} 
                 layout

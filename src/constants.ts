@@ -83,7 +83,13 @@ export const CATEGORIZED_ITEMS: Record<string, string[]> = {
   ]
 };
 
-export const PROJECT_MANAGERS: Record<string, { name: string; email: string }> = {};
+export const PROJECT_MANAGERS: Record<string, { name: string; email: string }> = {
+  "HO (Head Office)": { name: "Sarah Management", email: "sarah.mgr@company.com" },
+  "HR": { name: "David Personnel", email: "david.hr@company.com" },
+  "Estimation": { name: "Alex Estimator", email: "alex.est@company.com" },
+  "KCS": { name: "Khalid Site", email: "khalid.kcs@company.com" },
+  "EMAAR": { name: "Emma Project", email: "emma.p@company.com" }
+};
 
 export const WORKFLOW_STATUSES = [
   "Pending Manager Approval",

@@ -5,7 +5,7 @@
 
 import React, { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { Shield, User, Layout, Plus, ClipboardList, Settings, LogOut, ChevronRight, AlertCircle, AlertTriangle } from "lucide-react";
+import { Shield, User, Layout, Plus, ClipboardList, Settings, LogOut, ChevronRight, AlertCircle, AlertTriangle, X } from "lucide-react";
 import TicketForm from "./components/TicketForm";
 import AdminDashboard from "./components/AdminDashboard";
 import AdminTools from "./components/AdminTools";
@@ -25,6 +25,7 @@ export default function App() {
   const [projectManagers, setProjectManagers] = useState<IProjectManager[]>([]);
   const [reviewTicket, setReviewTicket] = useState<ITicket | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [sysDataError, setSysDataError] = useState<string | null>(null);
   const [loginEmail, setLoginEmail] = useState("");
   const [loginError, setLoginError] = useState("");
 
@@ -99,21 +100,45 @@ export default function App() {
     return r.includes("it") || r.includes("admin") || r.includes("procure") || r.includes("purchas") || r.includes("manager");
   };
 
+  // Safety wrapper for fetching Sheets data with better error reporting
+  const safeFetch = async (url: string, params: Record<string, string> = {}) => {
+    const query = new URLSearchParams(params).toString();
+    const fullUrl = `${url}${query ? '?' + query : ''}`;
+    
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 10000);
+    
+    try {
+      const response = await fetch(fullUrl, { signal: controller.signal });
+      clearTimeout(timeoutId);
+      
+      if (!response.ok) {
+        throw new Error(`HTTP_${response.status}`);
+      }
+      
+      const data = await response.json();
+      return data;
+    } catch (err: any) {
+      clearTimeout(timeoutId);
+      if (err.name === 'AbortError') throw new Error('TIMEOUT');
+      if (err.message.includes('Failed to fetch') || err instanceof TypeError) {
+        throw new Error('CORS_OR_NETWORK');
+      }
+      throw err;
+    }
+  };
+
   const fetchManagedUsers = async () => {
     const url = getSheetsUrl();
     if (!url) return;
+    
+    setSysDataError(null);
     try {
-      const [usersResp, mgrResp] = await Promise.all([
-        fetch(`${url}?action=getUsers`),
-        fetch(`${url}?action=getProjectManagers`)
+      const [usersData, mgrData] = await Promise.all([
+        safeFetch(url, { action: "getUsers" }),
+        safeFetch(url, { action: "getProjectManagers" })
       ]);
-      
-      if (!usersResp.ok || !mgrResp.ok) {
-        throw new Error("One or more requests failed");
-      }
 
-      const usersData = await usersResp.json();
-      const mgrData = await mgrResp.json();
       const rawMgrs = mgrData.managers || mgrData.data || [];
 
       if (usersData.status === "success" && Array.isArray(usersData.users)) {
@@ -122,7 +147,6 @@ export default function App() {
       }
       
       if ((mgrData.status === "success" || mgrData.managers || mgrData.data) && Array.isArray(rawMgrs)) {
-        // Robust normalization of keys from sheet (handles "Manager Name", "managerName", etc)
         const normalizedManagers = rawMgrs.map((m: any) => ({
           project: m.project || m.Project || m["Project Name"] || "",
           managerName: m.managerName || m["Manager Name"] || m.manager_name || m.name || "",
@@ -132,8 +156,22 @@ export default function App() {
         setProjectManagers(normalizedManagers);
         localStorage.setItem("project_managers", JSON.stringify(normalizedManagers));
       }
-    } catch (err) {
-      console.error("Failed to fetch system data", err);
+    } catch (err: any) {
+      console.error("Fetch failed", err);
+      let msg = "System sync failed.";
+      
+      const isCorsError = err.message === 'CORS_OR_NETWORK';
+      const isTimeout = err.message === 'TIMEOUT';
+
+      if (isTimeout) {
+        msg = "The Google Script is taking too long to respond (Timeout). Check if your internet is stable.";
+      } else if (isCorsError) {
+        msg = "Connection Blocked (CORS): Your browser blocked the request to Google Sheets. Verify the script is deployed to 'Anyone' and ends in /exec.";
+      } else {
+        msg = `Sync Error: ${err.message || "Network Error"}`;
+      }
+      
+      setSysDataError(msg);
     }
   };
 
@@ -197,21 +235,7 @@ export default function App() {
     }
 
     try {
-      // Add a 10-second timeout to prevent "Verifying..." hang
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 10000);
-
-      const response = await fetch(`${url}?action=validateUser&email=${encodeURIComponent(loginEmail)}`, {
-        signal: controller.signal
-      });
-      
-      clearTimeout(timeoutId);
-      
-      if (!response.ok) {
-        throw new Error(`Server responded with ${response.status}`);
-      }
-      
-      const result = await response.json();
+      const result = await safeFetch(url, { action: "validateUser", email: loginEmail });
 
       if (result.status === "success") {
         setUser(result.user);
@@ -219,18 +243,19 @@ export default function App() {
         // Refresh routing data
         fetchManagedUsers();
       } else {
-        setLoginError(result.message || "Email not authorized in the system. Check if you spelled it correctly or ask an admin.");
+        setLoginError(result.message || "Email not authorized in the system. Check if you spelled it correctly.");
       }
     } catch (err: any) {
       console.error("Auth failed:", err);
-      if (err.name === 'AbortError') {
-        setLoginError("Connection Timeout: The Google Script is taking too long to respond. Please check your internet or script deployment.");
+      const isCors = err.message === 'CORS_OR_NETWORK';
+      const isTimeout = err.message === 'TIMEOUT';
+
+      if (isTimeout) {
+        setLoginError("Connection Timeout: The Google Script is taking too long. Check your script deployment or try again.");
+      } else if (isCors) {
+        setLoginError("Connection Blocked: Your browser blocked the connection. You MUST deploy your Google Script as a 'Web App' with 'Who has access: Anyone'.");
       } else {
-        const isFetchError = err instanceof Error && (err.message.includes("fetch") || err.message.includes("Failed"));
-        setLoginError(isFetchError 
-          ? "Connection Blocked: Verify your URL ends in /exec and 'Who has access' is set to 'Anyone'." 
-          : `Connection failed: ${err instanceof Error ? err.message : "Network error"}`
-        );
+        setLoginError(`Connection Error: ${err.message || "Please check your API configuration."}`);
       }
     } finally {
       setIsLoading(false);
@@ -467,6 +492,33 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex bg-bg">
+      <AnimatePresence>
+        {sysDataError && (
+          <div className="fixed bottom-6 right-6 z-[100] max-w-sm">
+            <motion.div 
+              initial={{ opacity: 0, x: 20 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: 20 }}
+              className="bg-amber-50 border-l-4 border-amber-400 p-4 rounded-r-lg shadow-xl flex items-start gap-3"
+            >
+              <AlertTriangle className="w-5 h-5 text-amber-500 shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <p className="text-[11px] font-black text-amber-900 uppercase tracking-tight">System Sync Error</p>
+                <p className="text-[10px] text-amber-700 font-medium leading-relaxed">{sysDataError}</p>
+                <button 
+                  onClick={fetchManagedUsers}
+                  className="mt-2 text-[10px] font-bold text-amber-600 hover:text-amber-800 underline uppercase tracking-widest"
+                >
+                  Try Reconnect
+                </button>
+              </div>
+              <button onClick={() => setSysDataError(null)} className="text-amber-400 hover:text-amber-600">
+                <X className="w-4 h-4" />
+              </button>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
       {/* Sidebar - Clean Minimalism */}
       <aside className="w-64 bg-white border-r border-border flex-col hidden md:flex shrink-0">
         <div className="p-6 border-b border-border flex items-center gap-3">
