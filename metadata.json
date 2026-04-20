@@ -1,0 +1,9 @@
+{
+  "name": "Remix: Remix: IT Support System",
+  "description": "Enterprise IT requisition and support system for managing hardware, software, and technical requests with Google Sheets integration.",
+  "majorCapabilities": [
+    "Real-time database",
+    "Photo attachments",
+    "AI-powered prioritization"
+  ]
+}
