@@ -11,6 +11,7 @@ import { IManagedUser, RequestType, ITicket, IRequisitionItem, IProjectManager }
 import { PROJECTS, CATEGORIZED_ITEMS, PROJECT_MANAGERS } from "../constants";
 
 import SignaturePad from "./SignaturePad";
+import EmptyState from "./EmptyState";
 
 interface TicketFormProps {
   onSubmit: (data: Partial<ITicket>) => void;
@@ -473,12 +474,21 @@ export default function TicketForm({ onSubmit, isSubmitting, currentUser, manage
 
               <div className="space-y-2">
                 {items.length === 0 ? (
-                  <div className="py-12 border-2 border-dashed border-slate-100 rounded-xl text-center">
-                    <div className="w-12 h-12 bg-slate-50 rounded-full flex items-center justify-center mx-auto mb-3">
-                      <Plus className="w-6 h-6 text-slate-300" />
-                    </div>
-                    <p className="text-text-sec text-xs font-medium">No items added to requisition list</p>
-                  </div>
+                  <EmptyState 
+                    icon={LayoutList}
+                    className="py-12"
+                    title="No items added"
+                    description="Your requisition list is currently empty. Add hardware or software items to continue."
+                    action={
+                      <button 
+                         type="button"
+                         onClick={() => setShowItemForm(true)}
+                         className="px-6 py-2 bg-primary text-white text-[10px] font-bold uppercase tracking-widest rounded-lg shadow-lg shadow-primary/20 hover:scale-105 transition-all"
+                      >
+                        Add your first item
+                      </button>
+                    }
+                  />
                 ) : (
                   items.map((item, idx) => (
                     <motion.div 

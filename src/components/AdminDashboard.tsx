@@ -1,7 +1,8 @@
 import React, { useState } from "react";
 import { IManagedUser, ITicket, TicketPriority, TicketStatus, IProjectManager } from "../types";
 import TicketCard from "./TicketCard";
-import { Search, Filter, LayoutGrid, List as ListIcon, Calendar, Briefcase, X, ShieldAlert } from "lucide-react";
+import EmptyState from "./EmptyState";
+import { Search, Filter, LayoutGrid, List as ListIcon, Calendar, Briefcase, X, ShieldAlert, Inbox } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { cn } from "../lib/utils";
 import { PROJECTS } from "../constants";
@@ -247,13 +248,24 @@ export default function AdminDashboard({ tickets, currentUser, onUpdateStatus, o
       </div>
 
       {filteredTickets.length === 0 && (
-        <div className="py-20 text-center bg-white border border-border rounded-lg">
-          <div className="inline-flex items-center justify-center w-12 h-12 rounded-full bg-bg mb-3 border border-border">
-            <Filter className="w-6 h-6 text-slate-300" />
-          </div>
-          <h3 className="text-text-main text-[13px] font-semibold">No records found</h3>
-          <p className="text-text-sec text-[11px]">Adjust your search or filter criteria</p>
-        </div>
+        <EmptyState 
+          icon={search || filterStatus !== "All" || filterProject !== "All" ? Filter : Inbox}
+          title={search || filterStatus !== "All" || filterProject !== "All" ? "No matches found" : "No tickets yet"}
+          description={search || filterStatus !== "All" || filterProject !== "All" 
+            ? "We couldn't find any tickets matching your current search or filter criteria."
+            : "There are currently no active tickets in this queue. New requests will appear here as they are submitted."
+          }
+          action={
+            (search || filterStatus !== "All" || filterProject !== "All") && (
+              <button 
+                onClick={resetFilters}
+                className="px-6 py-2 bg-slate-100 text-[10px] font-bold uppercase tracking-widest text-text-sec hover:bg-slate-200 rounded-lg transition-all"
+              >
+                Reset all filters
+              </button>
+            )
+          }
+        />
       )}
     </div>
   );

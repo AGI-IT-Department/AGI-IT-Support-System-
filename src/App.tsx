@@ -29,9 +29,13 @@ export default function App() {
   const [loginError, setLoginError] = useState("");
 
   const getSheetsUrl = () => {
-    const url = (import.meta as any).env?.VITE_SHEETS_API_URL;
-    if (!url || String(url) === "undefined" || String(url).trim() === "") return null;
-    return url;
+    try {
+      const url = (import.meta as any).env?.VITE_SHEETS_API_URL;
+      if (!url || String(url) === "undefined" || String(url).trim() === "") return null;
+      return url;
+    } catch (e) {
+      return null;
+    }
   };
 
   const checkUrlIssues = (url: string | null) => {
@@ -487,21 +491,21 @@ export default function App() {
             <Plus className="w-4 h-4" />
             Submit Request
           </button>
+
+          <button
+            onClick={() => setView("dashboard")}
+            className={cn(
+              "w-full flex items-center gap-2.5 px-3 py-2 rounded-[4px] transition-all font-semibold text-[13px]",
+              view === "dashboard" ? "bg-primary text-white shadow-sm" : "text-text-sec hover:bg-bg hover:text-text-main"
+            )}
+            id="nav-history"
+          >
+            <ClipboardList className="w-4 h-4" />
+            {hasElevatedAccess(user.role) ? (user.role.toLowerCase().includes("manager") ? "My Project Tickets" : "Admin Dashboard") : "My Requests"}
+          </button>
           
           {user && hasElevatedAccess(user.role) && (
             <>
-              <button
-                onClick={() => setView("dashboard")}
-                className={cn(
-                  "w-full flex items-center gap-2.5 px-3 py-2 rounded-[4px] transition-all font-semibold text-[13px]",
-                  view === "dashboard" ? "bg-primary text-white shadow-sm" : "text-text-sec hover:bg-bg hover:text-text-main"
-                )}
-                id="nav-admin"
-              >
-                <ClipboardList className="w-4 h-4" />
-                {user.role.toLowerCase().includes("manager") ? "My Project Tickets" : "Admin Dashboard"}
-              </button>
-              
               <div className="pt-4 pb-2">
                 <span className="px-3 text-[10px] uppercase font-bold text-slate-400 tracking-widest">Enterprise</span>
               </div>
