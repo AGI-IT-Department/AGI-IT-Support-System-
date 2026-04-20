@@ -1,6 +1,6 @@
-import React, { useRef } from "react";
+import React, { useRef, useState } from "react";
 import SignatureCanvas from "react-signature-canvas";
-import { Trash2, CheckCircle2 } from "lucide-react";
+import { Trash2, CheckCircle2, BadgeCheck } from "lucide-react";
 import { cn } from "../lib/utils";
 
 interface SignaturePadProps {
@@ -13,16 +13,22 @@ interface SignaturePadProps {
 
 export default function SignaturePad({ label, onSave, onClear, value, readOnly }: SignaturePadProps) {
   const sigCanvas = useRef<SignatureCanvas | null>(null);
+  const [justSaved, setJustSaved] = useState(false);
 
   const clear = () => {
     sigCanvas.current?.clear();
     onClear();
+    setJustSaved(false);
   };
 
   const save = () => {
     if (sigCanvas.current?.isEmpty()) return;
     const dataUrl = sigCanvas.current?.getTrimmedCanvas().toDataURL("image/png");
-    if (dataUrl) onSave(dataUrl);
+    if (dataUrl) {
+      onSave(dataUrl);
+      setJustSaved(true);
+      setTimeout(() => setJustSaved(false), 3000);
+    }
   };
 
   return (
@@ -57,6 +63,21 @@ export default function SignaturePad({ label, onSave, onClear, value, readOnly }
               onEnd={save}
             />
             <div className="absolute top-2 right-2 flex gap-1">
+              {justSaved && (
+                <div className="px-3 py-1.5 bg-emerald-500 text-white text-[10px] font-bold uppercase rounded-md shadow-sm flex items-center gap-1.5 animate-in fade-in zoom-in shrink-0">
+                  <BadgeCheck className="w-3.5 h-3.5" />
+                  Signature Saved!
+                </div>
+              )}
+              <button 
+                type="button"
+                onClick={save}
+                className="px-3 py-1.5 bg-primary text-white text-[10px] font-bold uppercase rounded-md shadow-sm hover:bg-primary-hover transition-all flex items-center gap-1.5"
+                title="Confirm Signature"
+              >
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                Confirm
+              </button>
               <button 
                 type="button"
                 onClick={clear}

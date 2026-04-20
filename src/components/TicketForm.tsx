@@ -221,58 +221,81 @@ export default function TicketForm({ onSubmit, isSubmitting, currentUser, manage
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    
+    // Explicit Validation Feedback
     if (!employeeSignature) {
-      alert("Please provide your signature before submitting.");
+      alert("Please provide your signature in the box below before submitting.");
+      return;
+    }
+    
+    if (type === "IT Requisition" && items.length === 0) {
+      alert("Please add at least one item (Hardware, Software, etc.) to your requisition list before submitting.");
+      return;
+    }
+
+    if (!title || !description || !projectCC) {
+      alert("Please ensure all required fields (Project, Title, Description) are filled.");
       return;
     }
 
     const ticketId = `REQ-${Math.random().toString(36).substring(2, 9).toUpperCase()}`;
     
-    onSubmit({
-      id: ticketId,
-      type,
-      title,
-      description,
-      projectCC,
-      managerName,
-      managerEmail,
-      jobTitle,
-      employeeId,
-      items,
-      attachmentUrl: attachment?.url,
-      attachmentType: attachment?.type,
-      attachmentName: attachment?.name,
-      status: "Pending Manager Approval",
-      priority: "Medium",
-      signatures: {
-        employee: employeeSignature
-      },
-      history: [{
-        id: Math.random().toString(36).substring(7),
+    try {
+      await onSubmit({
+        id: ticketId,
+        type,
+        title,
+        description,
+        projectCC,
+        managerName,
+        managerEmail,
+        jobTitle,
+        employeeId,
+        items,
+        attachmentUrl: attachment?.url,
+        attachmentType: attachment?.type,
+        attachmentName: attachment?.name,
         status: "Pending Manager Approval",
-        user: currentUser?.name || "Employee",
-        timestamp: new Date().toISOString(),
-        comment: "Request initiated and signed by employee."
-      }]
-    });
+        priority: "Medium",
+        signatures: {
+          employee: employeeSignature
+        },
+        history: [{
+          id: Math.random().toString(36).substring(7),
+          status: "Pending Manager Approval",
+          user: currentUser?.name || "Employee",
+          timestamp: new Date().toISOString(),
+          comment: "Request initiated and signed by employee."
+        }]
+      });
 
-    // Auto-open Email to Manager
-    const appUrl = window.location.origin;
-    const approvalLink = `${appUrl}?ticketId=${ticketId}`;
-    
-    const mailSubject = `Approval Required: ${title} (${ticketId})`;
-    const mailBody = `Hello ${managerName},%0D%0A%0D%0AA new IT request has been submitted by ${currentUser?.name}.%0D%0A%0D%0ADetails:%0D%0A- Request ID: ${ticketId}%0D%0A- Title: ${title}%0D%0A- Project: ${projectCC}%0D%0A%0D%0APlease review, sign, and approve/reject the request at the link below:%0D%0A${approvalLink}%0D%0A%0D%0AThis is an automated notification from the IT Requisition System.`;
-    
-    window.location.href = `mailto:${managerEmail}?subject=${encodeURIComponent(mailSubject)}&body=${mailBody}`;
+      // Auto-open Email to Manager
+      const appUrl = window.location.origin;
+      const approvalLink = `${appUrl}?ticketId=${ticketId}`;
+      
+      const mailSubject = `Approval Required: ${title} (${ticketId})`;
+      const mailBody = `Hello ${managerName},%0D%0A%0D%0AA new IT request has been submitted by ${currentUser?.name}.%0D%0A%0D%0ADetails:%0D%0A- Request ID: ${ticketId}%0D%0A- Title: ${title}%0D%0A- Project: ${projectCC}%0D%0A%0D%0APlease review, sign, and approve/reject the request at the link below:%0D%0A${approvalLink}%0D%0A%0D%0AThis is an automated notification from the IT Requisition System.`;
+      
+      // Delay mailto slightly to ensure the fetch call finishes
+      setTimeout(() => {
+        window.location.href = `mailto:${managerEmail}?subject=${encodeURIComponent(mailSubject)}&body=${mailBody}`;
+      }, 500);
 
-    setStep("type");
-    setItems([]);
-    setAttachment(null);
-    setTitle("");
-    setDescription("");
-    setEmployeeSignature(undefined);
+      // Reset form
+      setStep("type");
+      setItems([]);
+      setAttachment(null);
+      setTitle("");
+      setDescription("");
+      setEmployeeSignature(undefined);
+
+      alert("Request Registered! Opening your email client to notify your manager.");
+    } catch (err) {
+      console.error("Submission failed:", err);
+      alert("App Error: Could not complete submission. Please check your connection.");
+    }
   };
 
   if (step === "type") {
@@ -389,8 +412,11 @@ export default function TicketForm({ onSubmit, isSubmitting, currentUser, manage
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
               <div>
                 <label className="text-[10px] font-bold uppercase text-text-sec mb-1 block">Approval Manager</label>
-                <div className="px-3 py-2 bg-slate-50 border border-border rounded-[4px] text-[13px] text-slate-500 font-semibold italic min-h-[38px] flex items-center">
-                  {managerName || "Select project to resolve manager"}
+                <div className="px-3 py-2 bg-slate-50 border border-border rounded-[4px] text-[13px] text-slate-500 font-semibold italic min-h-[38px] flex items-center justify-between">
+                  <span>{managerName || "Select project to resolve manager"}</span>
+                  {!managerName && (
+                    <span className="text-[8px] px-1 bg-amber-100 text-amber-700 rounded uppercase">Awaiting Selection</span>
+                  )}
                 </div>
               </div>
               <div>
@@ -637,10 +663,10 @@ export default function TicketForm({ onSubmit, isSubmitting, currentUser, manage
           </div>
           <button 
             type="submit" 
-            disabled={isSubmitting || (type === "IT Requisition" && items.length === 0) || !employeeSignature}
+            disabled={isSubmitting}
             className={cn(
               "px-8 py-3 bg-primary text-white text-[13px] font-black uppercase tracking-widest rounded-[4px] shadow-lg shadow-primary/25 hover:bg-primary-hover active:scale-95 transition-all flex items-center gap-3",
-              (isSubmitting || !employeeSignature) && "opacity-75 cursor-not-allowed"
+              isSubmitting && "opacity-75 cursor-not-allowed"
             )}
           >
             {isSubmitting ? (

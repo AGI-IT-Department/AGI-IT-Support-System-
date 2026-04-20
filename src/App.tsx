@@ -5,7 +5,7 @@
 
 import React, { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { Shield, User, Layout, Plus, ClipboardList, Settings, LogOut, ChevronRight, AlertCircle, AlertTriangle, X } from "lucide-react";
+import { Shield, User, Layout, Plus, ClipboardList, Settings, LogOut, ChevronRight, AlertCircle, AlertTriangle, X, Check } from "lucide-react";
 import TicketForm from "./components/TicketForm";
 import AdminDashboard from "./components/AdminDashboard";
 import AdminTools from "./components/AdminTools";
@@ -13,8 +13,8 @@ import TicketReviewView from "./components/TicketReviewView";
 import { ITicket, UserProfile, TicketCategory, TicketStatus, TicketPriority, IManagedUser, IProjectManager } from "./types";
 import { cn } from "./lib/utils";
 import { analyzeTicket } from "./services/geminiService";
+import { PROJECT_MANAGERS } from "./constants";
 
-// No demo data - app relies on Google Sheets integration
 const DEMO_TICKETS: ITicket[] = [];
 
 export default function App() {
@@ -28,6 +28,7 @@ export default function App() {
   const [sysDataError, setSysDataError] = useState<string | null>(null);
   const [loginEmail, setLoginEmail] = useState("");
   const [loginError, setLoginError] = useState("");
+  const [submitSuccess, setSubmitSuccess] = useState<string | null>(null);
 
   const getSheetsUrl = () => {
     try {
@@ -100,6 +101,8 @@ export default function App() {
     return r.includes("it") || r.includes("admin") || r.includes("procure") || r.includes("purchas") || r.includes("manager");
   };
 
+  const isConnected = !!getSheetsUrl() && !sysDataError;
+
   // Safety wrapper for fetching Sheets data with better error reporting
   const safeFetch = async (url: string, params: Record<string, string> = {}) => {
     const query = new URLSearchParams(params).toString();
@@ -142,33 +145,51 @@ export default function App() {
       const rawMgrs = mgrData.managers || mgrData.data || [];
 
       if (usersData.status === "success" && Array.isArray(usersData.users)) {
-        setManagedUsers(usersData.users);
-        localStorage.setItem("managed_users", JSON.stringify(usersData.users));
+        const normalized = usersData.users.map((u: any) => ({
+          id: u.ID || u.id || "",
+          email: u.Email || u.email || "",
+          name: u.Name || u.name || "",
+          role: (u.Role || u.role || "employee").toLowerCase().trim(),
+          projectOrDept: u.Project_Dept || u.projectOrDept || u.Project || ""
+        }));
+        setManagedUsers(normalized);
+        localStorage.setItem("managed_users", JSON.stringify(normalized));
       }
       
       if ((mgrData.status === "success" || mgrData.managers || mgrData.data) && Array.isArray(rawMgrs)) {
         const normalizedManagers = rawMgrs.map((m: any) => ({
-          project: m.project || m.Project || m["Project Name"] || "",
-          managerName: m.managerName || m["Manager Name"] || m.manager_name || m.name || "",
-          managerEmail: m.managerEmail || m["Manager Email"] || m.manager_email || m.email || ""
+          project: m.Project || m.project || m["Project Name"] || "",
+          managerName: m.ManagerName || m.managerName || m.manager_name || m.name || "",
+          managerEmail: m.ManagerEmail || m.managerEmail || m.manager_email || m.email || ""
         })).filter((m: any) => m.project);
         
         setProjectManagers(normalizedManagers);
         localStorage.setItem("project_managers", JSON.stringify(normalizedManagers));
       }
     } catch (err: any) {
-      console.error("Fetch failed", err);
-      let msg = "System sync failed.";
+      // Use warning instead of error to reduce "broken" feel in logs during setup
+      console.warn("Sync failed, using cached/mock data:", err.message);
       
+      // Fallback: Populate with mock data from constants if empty
+      if (projectManagers.length === 0) {
+        const fallback = Object.entries(PROJECT_MANAGERS).map(([project, info]) => ({
+          project,
+          managerName: info.name,
+          managerEmail: info.email
+        }));
+        setProjectManagers(fallback);
+      }
+
+      let msg = "System sync failed.";
       const isCorsError = err.message === 'CORS_OR_NETWORK';
       const isTimeout = err.message === 'TIMEOUT';
 
       if (isTimeout) {
-        msg = "The Google Script is taking too long to respond (Timeout). Check if your internet is stable.";
+        msg = "The Google Script is taking too long to respond. Check if your internet is stable.";
       } else if (isCorsError) {
-        msg = "Connection Blocked (CORS): Your browser blocked the request to Google Sheets. Verify the script is deployed to 'Anyone' and ends in /exec.";
+        msg = "Connection Restricted: Your browser blocked the request. Ensure Google Script is deployed to 'Anyone'.";
       } else {
-        msg = `Sync Error: ${err.message || "Network Error"}`;
+        msg = `Sync Warning: ${err.message || "Network Error"}`;
       }
       
       setSysDataError(msg);
@@ -237,9 +258,17 @@ export default function App() {
     try {
       const result = await safeFetch(url, { action: "validateUser", email: loginEmail });
 
-      if (result.status === "success") {
-        setUser(result.user);
-        localStorage.setItem("omniclick_user", JSON.stringify(result.user));
+      if (result.status === "success" && result.user) {
+        const u = result.user;
+        const normalized = {
+          id: u.ID || u.id || "",
+          email: u.Email || u.email || "",
+          name: u.Name || u.name || "",
+          role: (u.Role || u.role || "employee").toLowerCase().trim() as any,
+          projectOrDept: u.Project_Dept || u.projectOrDept || u.Project || ""
+        };
+        setUser(normalized as any);
+        localStorage.setItem("omniclick_user", JSON.stringify(normalized));
         // Refresh routing data
         fetchManagedUsers();
       } else {
@@ -378,7 +407,7 @@ export default function App() {
         `${data.type || 'Support'}: ${data.description || ""}`
       );
       
-      // Use the projectManagers state for accurate looking up
+      // ... searchProj logic ...
       const searchProj = (data.projectCC || "N/A").toLowerCase().trim();
       const identifiedManager = (projectManagers || []).find(m => (m.project || "").toLowerCase().trim() === searchProj) 
         || (managedUsers || []).find(u => (u.role || "").toLowerCase().includes("manager") && (u.projectOrDept || "").toLowerCase().trim() === searchProj);
@@ -411,23 +440,35 @@ export default function App() {
       };
 
       // 1. Save to local state for immediate feedback
-      setTickets([newTicket, ...tickets]);
+      setTickets(prev => [newTicket, ...prev]);
+      setSubmitSuccess(newTicket.id);
+      
+      // Auto-clear success message after 5 seconds
+      setTimeout(() => setSubmitSuccess(null), 5000);
 
       // 2. Save to Google Sheets (External Persistence)
       if (url) {
         try {
-          // Prepare flattened payload for Sheets columns
           const sheetPayload = {
-            ...newTicket,
-            // Flatten signatures for direct column mapping
-            signature_employee: newTicket.signatures.employee || "",
-            signature_manager: newTicket.signatures.manager || "",
-            signature_it: newTicket.signatures.itApprover || "",
-            // Flatten items for Sheet storage ease
-            itemsSummary: newTicket.items.map(i => `${i.name} (x${i.quantity})`).join(", "),
-            // Explicitly pass data for better script handling
-            attachmentBase64: newTicket.attachmentUrl || "",
-            historyLog: newTicket.history.map(h => `[${h.timestamp}] ${h.user}: ${h.status} - ${h.comment}`).join("\n")
+            action: "create",
+            TrackingID: newTicket.id,
+            Timestamp: newTicket.createdAt,
+            RequesterName: newTicket.requesterName,
+            RequesterEmail: newTicket.requesterEmail,
+            Project: newTicket.projectCC,
+            ManagerEmail: newTicket.managerEmail,
+            RequestType: newTicket.type,
+            Title: newTicket.title,
+            Description: newTicket.description,
+            Priority: newTicket.priority,
+            ImageURL: newTicket.attachmentUrl || "",
+            ItemsSummary: newTicket.items.map(i => `${i.name} (x${i.quantity})`).join(", "),
+            Status: newTicket.status,
+            LastUpdated: newTicket.updatedAt,
+            EmployeeSignature: newTicket.signatures.employee || "",
+            ManagerSignature: newTicket.signatures.manager || "",
+            ITSignature: newTicket.signatures.itApprover || "",
+            HistoryLog: newTicket.history.map(h => `[${h.timestamp}] ${h.user}: ${h.status} - ${h.comment}`).join("\n")
           };
 
           await fetch(url, {
@@ -436,16 +477,20 @@ export default function App() {
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(sheetPayload)
           });
-          console.log("Ticket synced to Google Sheets");
         } catch (sErr) {
           console.error("Sheets Sync Failed:", sErr);
         }
       }
       
+      alert(`Success! Ticket #${newTicket.id} has been submitted.`);
+      
       const isElevated = ["admin", "it", "procurement", "manager"].includes(user.role);
-      setView(isElevated ? "dashboard" : "submit");
+      if (isElevated) {
+        setView("dashboard");
+      }
     } catch (error) {
       console.error("Critical submission error:", error);
+      alert("Submission Error: " + (error as Error).message);
     } finally {
       setIsLoading(false);
     }
@@ -468,14 +513,25 @@ export default function App() {
     if (url) {
       try {
         const sheetPayload = {
-          ...updated,
           action: "update",
-          signature_employee: updated.signatures.employee || "",
-          signature_manager: updated.signatures.manager || "",
-          signature_it: updated.signatures.itApprover || "",
-          itemsSummary: updated.items.map(i => `${i.name} (x${i.quantity})`).join(", "),
-          attachmentBase64: updated.attachmentUrl || "",
-          historyLog: updated.history.map(h => `[${h.timestamp}] ${h.user}: ${h.status} - ${h.comment}`).join("\n")
+          TrackingID: updated.id,
+          Timestamp: updated.createdAt,
+          RequesterName: updated.requesterName,
+          RequesterEmail: updated.requesterEmail,
+          Project: updated.projectCC,
+          ManagerEmail: updated.managerEmail,
+          RequestType: updated.type,
+          Title: updated.title,
+          Description: updated.description,
+          Priority: updated.priority,
+          ImageURL: updated.attachmentUrl || "",
+          ItemsSummary: updated.items.map(i => `${i.name} (x${i.quantity})`).join(", "),
+          Status: updated.status,
+          LastUpdated: updated.updatedAt,
+          EmployeeSignature: updated.signatures.employee || "",
+          ManagerSignature: updated.signatures.manager || "",
+          ITSignature: updated.signatures.itApprover || "",
+          HistoryLog: updated.history.map(h => `[${h.timestamp}] ${h.user}: ${h.status} - ${h.comment}`).join("\n")
         };
 
         await fetch(url, {
@@ -492,9 +548,10 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex bg-bg">
-      <AnimatePresence>
-        {sysDataError && (
-          <div className="fixed bottom-6 right-6 z-[100] max-w-sm">
+      {/* System Toast Notifications */}
+      <div className="fixed bottom-6 right-6 z-[100] flex flex-col gap-3 max-w-sm">
+        <AnimatePresence>
+          {sysDataError && (
             <motion.div 
               initial={{ opacity: 0, x: 20 }}
               animate={{ opacity: 1, x: 0 }}
@@ -516,9 +573,29 @@ export default function App() {
                 <X className="w-4 h-4" />
               </button>
             </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
+          )}
+
+          {submitSuccess && (
+            <motion.div 
+              initial={{ opacity: 0, x: 20 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: 20 }}
+              className="bg-emerald-50 border-l-4 border-emerald-500 p-4 rounded-r-lg shadow-xl flex items-start gap-3"
+            >
+              <div className="w-6 h-6 rounded-full bg-emerald-500 flex items-center justify-center shrink-0 mt-0.5">
+                <Check className="w-3.5 h-3.5 text-white" />
+              </div>
+              <div className="space-y-1">
+                <p className="text-[11px] font-black text-emerald-900 uppercase tracking-tight">Request Logged</p>
+                <p className="text-[10px] text-emerald-700 font-medium leading-relaxed">Ticket #{submitSuccess} has been saved successfully.</p>
+              </div>
+              <button onClick={() => setSubmitSuccess(null)} className="text-emerald-400 hover:text-emerald-600">
+                <X className="w-4 h-4" />
+              </button>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
       {/* Sidebar - Clean Minimalism */}
       <aside className="w-64 bg-white border-r border-border flex-col hidden md:flex shrink-0">
         <div className="p-6 border-b border-border flex items-center gap-3">
@@ -575,9 +652,26 @@ export default function App() {
           )}
         </nav>
 
-        {/* User Profile Footer */}
-        <div className="p-4 border-t border-border bg-bg/50">
-          <div className="flex items-center gap-3 p-2 rounded-[4px] bg-white border border-border shadow-sm">
+        {/* Footer/Status Info */}
+        <div className="p-4 border-t border-border bg-bg/30">
+          <div className="space-y-3">
+            <div className="flex items-center justify-between px-1">
+              <span className="text-[9px] font-bold text-slate-400 uppercase tracking-widest">Connectivity</span>
+              <div className="flex items-center gap-1.5">
+                <div className={cn(
+                  "w-1.5 h-1.5 rounded-full",
+                  isConnected ? "bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]" : "bg-amber-500 shadow-[0_0_8px_rgba(245,158,11,0.5)]"
+                )}></div>
+                <span className={cn(
+                  "text-[9px] font-bold uppercase tracking-tight",
+                  isConnected ? "text-emerald-600" : "text-amber-600"
+                )}>
+                  {isConnected ? "Live Sync" : "Offline Data"}
+                </span>
+              </div>
+            </div>
+            
+            <div className="flex items-center gap-3 p-2 rounded-[4px] bg-white border border-border shadow-sm">
             <div className="w-7 h-7 rounded-full bg-slate-100 flex items-center justify-center shrink-0 border border-slate-200">
               <User className="w-3.5 h-3.5 text-text-sec" />
             </div>
@@ -594,7 +688,8 @@ export default function App() {
             </button>
           </div>
         </div>
-      </aside>
+      </div>
+    </aside>
 
       {/* Main Content */}
       <main className="flex-1 overflow-y-auto">

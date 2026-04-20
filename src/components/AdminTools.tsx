@@ -34,15 +34,22 @@ export default function AdminTools() {
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
       const data = await resp.json();
       if (data.status === "success") {
-        setUsers(data.users);
+        const normalized = data.users.map((u: any) => ({
+          id: u.ID || u.id || "",
+          email: u.Email || u.email || "",
+          name: u.Name || u.name || "",
+          role: (u.Role || u.role || "employee").toLowerCase().trim() as any,
+          projectOrDept: u.Project_Dept || u.projectOrDept || u.Project || ""
+        }));
+        setUsers(normalized);
         setError(null);
       }
     } catch (err: any) {
-      console.error("Fetch failed", err);
+      console.warn("Stakeholder sync sync failed:", err.message);
       const isCors = err instanceof TypeError || (err.message && err.message.includes("fetch")) || (err.message && err.message.includes("CORS"));
       setError(isCors 
-        ? "Access Blocked (CORS): Your browser blocked the connection to Google Sheets. Verify the script is deployed to 'Anyone'."
-        : `Sync Error: ${err.message || "Network Error"}`
+        ? "Access Restricted (CORS): Connection to external stakeholder database failed. Some management features may use offline data."
+        : `Load Failed: ${err.message || "Network Error"}`
       );
     }
   };
